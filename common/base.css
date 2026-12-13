@@ -77,6 +77,9 @@ main {
 
 #hud b { color: var(--ink); font-size: 15px; }
 
+html, body { max-width: 100%; }
+html { overflow-x: hidden; }
+
 #hud .chip {
   background: #fff;
   border: 1px solid var(--line);
@@ -199,3 +202,50 @@ details.log pre {
 .verdict { padding: 0 14px 10px; font-size: 12px; }
 .verdict .ok { color: var(--green); font-weight: 700; }
 .verdict .bad { color: var(--red); font-weight: 700; }
+
+/* --- Телефон: узкий экран (до 560 px) -------------------------------------
+   На телефоне четыре счётчика в одну строку не влезают и режут правый край.
+   Раскладываем в две колонки, уменьшаем отступы и шрифт заголовка. */
+@media (max-width: 560px) {
+  header.bar { padding: 10px 12px; gap: 8px; }
+  header.bar h1 { font-size: 16px; }
+  header.bar .sub { font-size: 11px; }
+
+  #hud {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  #hud .chip {
+    text-align: center;
+    padding: 5px 8px;
+    font-size: 12px;
+    /* переносим текст внутри чипа, а не режем по краю */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  #hud b { font-size: 14px; }
+
+  .overlay { padding: 16px 14px; }
+  .overlay h2 {
+    font-size: 17px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .overlay p { font-size: 13px; }
+  .overlay button { width: 100%; padding: 14px 18px; font-size: 16px; }
+
+  .big { font-size: 40px; }
+  .resline { gap: 10px; font-size: 13px; }
+  .log { font-size: 12px; }
+  .log pre { font-size: 10.5px; }
+}
+
+/* Очень узкий экран: счётчики в один столбец, если иначе не влезают. */
+@media (max-width: 360px) {
+  #hud { grid-template-columns: 1fr; }
+}
