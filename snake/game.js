@@ -227,6 +227,7 @@
     window.__snake.snake = snake;
     window.__snake.food = food;
     window.__snake.dir = dir;
+    window.__snake.queued = queued;
     setHud();
     draw();
     schedule();
