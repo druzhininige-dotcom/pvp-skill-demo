@@ -5,6 +5,10 @@
  * по команде игрока. Сбор метки даёт +1 к длине и +скорость. Столкновение со стеной
  * или с собой заканчивает раунд. Раунд 2 минуты, расположение меток задаётся СИДОМ.
  *
+ * Визуальный слой — тот же, что в «Реакция-аркаде» (common/fx.js):
+ *   попап «+N» в точке метки, комбо отдельным объектом, крупный счёт над головой
+ *   линии, смена визуальной зоны на 60-й секунде, на экране результата одно число.
+ *
  * Почему это навык: результат зависит от планирования траектории и устойчивости
  * внимания. Случайность — только место следующей метки, и она одинакова у всех.
  */
@@ -17,6 +21,8 @@
   var BASE_TICK = 165;      // мс на шаг при старте
   var MIN_TICK = 82;        // предел ускорения — иначе управление становится случаем
   var SPEEDUP_MS = 4;
+  var ZONE2_AT = ROUND_MS / 2;   // 60-я секунда: смена визуальной зоны
+  var SCORE_PER_FOOD = 100;      // база за метку; множитель комбо даёт сверху
 
   var cv = document.getElementById("cv");
   var ctx = cv.getContext("2d");
@@ -33,6 +39,7 @@
     endAlive: document.getElementById("endAlive"),
     endFood: document.getElementById("endFood"),
     endWhy: document.getElementById("endWhy"),
+    endScore: document.getElementById("endScore"),
     logText: document.getElementById("logText"),
     logCount: document.getElementById("logCount"),
     verdict: document.getElementById("verdictLine"),
@@ -50,8 +57,25 @@
   var alive = true;
   var running = false;
   var tickMs = BASE_TICK;
-  var startedAt = 0, endsAt = 0, lastStep = 0, eaten = 0;
+  var startedAt = 0, endsAt = 0, eaten = 0;
   var raf = 0, timeoutId = 0;
+
+  // --- визуальный слой: попапы, комбо, крупный счёт, смена зоны на 60-й секунде ---
+  var fx = null;
+  var score = 0;             // очки раунда: ТОЛЬКО очки, рублей на экране нет
+  var zone2 = false;         // вторая визуальная зона включена после 60-й секунды
+  var lastFrame = 0;
+  var headPulse = 0;         // короткое увеличение головы после метки
+
+  window.__snake = window.__snake || {};
+
+  /* Палитры зон. Вторая зона — не косметика: с 60-й секунды фон уходит в тёплый
+     тон, и игрок видит, что раунд перешёл во вторую половину. */
+  function zonePalette(z2) {
+    return z2
+      ? { bg: "#221026", grid: "#3a1b3f", body: "#ffd75e", head: "#fff0b8", food: "#7ee0a8" }
+      : { bg: "#0b2138", grid: "#132f4c", body: "#4c8fc0", head: "#7ee0a8", food: "#e8b93b" };
+  }
 
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -66,15 +90,33 @@
     cell = Math.floor(Math.min(W / COLS, H / ROWS));
     offX = Math.floor((W - cell * COLS) / 2);
     offY = Math.floor((H - cell * ROWS) / 2);
+    if (fx) fx.resize(W, H);
     draw();
   }
 
+  function cellCenter(c) {
+    return { x: offX + c.x * cell + cell / 2, y: offY + c.y * cell + cell / 2 };
+  }
+
   function placeFood() {
+    var head = snake[0];
     var free = [];
     for (var y = 0; y < ROWS; y++) {
       for (var x = 0; x < COLS; x++) {
         var taken = snake.some(function (s) { return s.x === x && s.y === y; });
-        if (!taken) free.push({ x: x, y: y });
+        // Метка не появляется вплотную к голове: иначе на неё можно наехать
+        // раньше, чем игрок увидит смену цели, и раунд превращается в лотерею.
+        var близко = Math.abs(x - head.x) + Math.abs(y - head.y) < 6;
+        if (!taken && !близко) free.push({ x: x, y: y });
+      }
+    }
+    if (!free.length) {
+      // Поле почти занято — берём любую свободную клетку.
+      for (var y2 = 0; y2 < ROWS; y2++) {
+        for (var x2 = 0; x2 < COLS; x2++) {
+          var t2 = snake.some(function (s) { return s.x === x2 && s.y === y2; });
+          if (!t2) free.push({ x: x2, y: y2 });
+        }
       }
     }
     if (!free.length) return null;
@@ -82,41 +124,57 @@
   }
 
   function draw() {
-    ctx.fillStyle = "#0b2138";
+    var pal = zonePalette(zone2);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, W, H);
 
     // Сетка — чтобы траектория читалась и на маленьком экране телефона.
-    ctx.strokeStyle = "#132f4c";
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     for (var i = 0; i <= COLS; i++) {
-      var x = offX + i * cell;
+      var gx = offX + i * cell;
       ctx.beginPath();
-      ctx.moveTo(x, offY);
-      ctx.lineTo(x, offY + ROWS * cell);
+      ctx.moveTo(gx, offY);
+      ctx.lineTo(gx, offY + ROWS * cell);
       ctx.stroke();
     }
     for (var j = 0; j <= ROWS; j++) {
-      var y = offY + j * cell;
+      var gy = offY + j * cell;
       ctx.beginPath();
-      ctx.moveTo(offX, y);
-      ctx.lineTo(offX + COLS * cell, y);
+      ctx.moveTo(offX, gy);
+      ctx.lineTo(offX + COLS * cell, gy);
       ctx.stroke();
     }
 
     if (food) {
-      ctx.fillStyle = "#e8b93b";
+      var fc = cellCenter(food);
+      var pulse = 1 + 0.08 * Math.sin(performance.now() / 180);
+      ctx.fillStyle = pal.food;
       ctx.beginPath();
-      ctx.arc(offX + food.x * cell + cell / 2, offY + food.y * cell + cell / 2,
-        cell * 0.30, 0, Math.PI * 2);
+      ctx.arc(fc.x, fc.y, cell * 0.30 * pulse, 0, Math.PI * 2);
       ctx.fill();
     }
 
     for (var k = snake.length - 1; k >= 0; k--) {
       var s = snake[k];
-      ctx.fillStyle = k === 0 ? "#7ee0a8" : "#4c8fc0";
-      var pad = k === 0 ? 1 : 2;
-      ctx.fillRect(offX + s.x * cell + pad, offY + s.y * cell + pad,
-        cell - pad * 2, cell - pad * 2);
+      ctx.fillStyle = k === 0 ? pal.head : pal.body;
+      var pad = 2;
+      var grow = k === 0 ? headPulse : 0;
+      ctx.fillRect(offX + s.x * cell + pad - grow, offY + s.y * cell + pad - grow,
+        cell - pad * 2 + grow * 2, cell - pad * 2 + grow * 2);
+    }
+
+    // Счёт над головой линии — главное число экрана. После финиша канва не рисует
+    // ни очки, ни комбо: финальная панель показывает ровно одно крупное число.
+    if (fx && running) {
+      fx.drawZoneFlash();
+      fx.drawCombo();
+      fx.drawPops();
+      if (snake.length) {
+        var hc = cellCenter(snake[0]);
+        fx.drawScore(hc.x, Math.max(24, hc.y - cell * 1.6), score);
+      }
     }
   }
 
@@ -154,6 +212,12 @@
       eaten++;
       ServerLog.push("food", { n: eaten, len: snake.length, x: head.x, y: head.y });
       tickMs = Math.max(MIN_TICK, tickMs - SPEEDUP_MS);
+      headPulse = 3;
+      // Попап «+N» — в точке метки: награда читается как следствие действия.
+      var fp = cellCenter(food);
+      score += fx.collect(fp.x, fp.y, SCORE_PER_FOOD);
+      window.__snake.score = score;
+      window.__snake.eaten = eaten;
       food = placeFood();
       if (!food) return finishRound("filled");   // поле заполнено целиком
     } else {
@@ -162,6 +226,7 @@
 
     window.__snake.snake = snake;
     window.__snake.food = food;
+    window.__snake.dir = dir;
     setHud();
     draw();
     schedule();
@@ -174,8 +239,27 @@
 
   function loop() {
     if (!running) return;
-    if (performance.now() >= endsAt) return finishRound("time");
+    var now = performance.now();
+    var dt = lastFrame ? Math.min(80, now - lastFrame) : 16;
+    lastFrame = now;
+
+    if (now >= endsAt) return finishRound("time");
+
+    // 60-я секунда: включаем вторую визуальную зону ровно один раз.
+    // Смена зоны — событие раунда, а не отдельной функции: проверяем его здесь,
+    // где идёт кадр, и фиксируем фактический момент (для аудита протокола).
+    if (!zone2 && now - startedAt >= ZONE2_AT) {
+      zone2 = true;
+      fx.switchZone();
+      ServerLog.push("zone_change", { at_fraction: 0.5, at_ms: Math.round(now - startedAt) });
+      window.__snake.zone2 = true;
+      window.__snake.zoneAtMs = Math.round(now - startedAt);
+    }
+    fx.update(dt);
+    if (headPulse > 0) headPulse = Math.max(0, headPulse - dt / 90);
+
     setHud();
+    draw();
     raf = requestAnimationFrame(loop);
   }
 
@@ -201,6 +285,11 @@
     alive = true;
     running = true;
     tickMs = BASE_TICK;
+    score = 0;
+    zone2 = false;
+    lastFrame = 0;
+    headPulse = 0;
+    fx.reset();
 
     ServerLog.reset();
     ServerLog.push("round_start", { seed: seed, game: "snake", duration_ms: ROUND_MS });
@@ -210,6 +299,17 @@
     window.__snake.snake = snake;
     window.__snake.food = food;
     window.__snake.running = true;
+    window.__snake.score = 0;
+    window.__snake.eaten = 0;
+    window.__snake.seed = seed;
+    // Размер поля и курс публикуются для автопилота и приёмки: без них внешний
+    // код не знает границ и не может проверить запрет разворота.
+    window.__snake.cols = COLS;
+    window.__snake.rows = ROWS;
+    window.__snake.dir = dir;
+    window.__snake.queued = queued;
+    window.__snake.zone2 = false;
+    window.__snake.zoneAtMs = null;
 
     startedAt = performance.now();
     endsAt = startedAt + ROUND_MS;
@@ -244,6 +344,7 @@
       seconds: seconds,
       food: eaten,
       reason: reason,
+      score: score,
     });
 
     var verdict = ServerLog.validate({
@@ -254,8 +355,9 @@
       reason: reason,
     });
 
+    // Финальная панель: одно крупное число (очки), ниже — мелкие метрики навыка.
+    el.endScore.textContent = String(score);
     el.endLen.textContent = snake.length;
-    el.endLen.className = "big " + (snake.length >= 8 ? "green" : "red");
     el.endAlive.textContent = seconds.toFixed(2) + " с";
     el.endFood.textContent = eaten;
     el.endWhy.textContent = reasons[reason] || reason;
@@ -266,6 +368,7 @@
     draw();
 
     window.__lastResult = verdict;
+    window.__snake.verdict = verdict.verdict;
   }
 
   function verdictLabel(v) {
@@ -318,14 +421,18 @@
     }
     touchStart = null;
   });
+  // Свайп по полю не должен тянуть страницу за собой.
+  cv.addEventListener("touchmove", function (e) {
+    if (running) e.preventDefault();
+  }, { passive: false });
 
   el.btnStart.addEventListener("click", start);
   el.btnAgain.addEventListener("click", start);
   window.addEventListener("resize", resize);
   window.addEventListener("orientationchange", function () { setTimeout(resize, 220); });
 
+  fx = GameFX.create(ctx);
   resize();
-  window.__snake = window.__snake || {};
   seed = Seed.resolve();
   el.seed.textContent = "сид " + seed;
   ServerLog.reset();

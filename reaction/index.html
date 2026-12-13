@@ -36,15 +36,16 @@
     </div>
 
     <div class="overlay hidden" id="endBox">
-      <h2>Раунд завершён</h2>
-      <div class="big" id="endAvg">—</div>
-      <p>средняя задержка отклика</p>
+      <p class="endCap">очки за раунд</p>
+      <div class="big" id="endScore">0</div>
+      <p class="endMetric">средняя задержка отклика <b id="endAvg">—</b></p>
       <div class="resline">
         <span>Лучший: <b id="endBest">—</b></span>
         <span>Откликов: <b id="endHits">—</b></span>
         <span>Промахов: <b id="endMiss">—</b></span>
       </div>
-      <button id="btnAgain">Сыграть ещё</button>
+      <p class="prize">Приз за занятое место — из фонда взносов</p>
+      <button id="btnAgain">Новый забег</button>
     </div>
   </div>
 
@@ -57,6 +58,8 @@
 
 <script src="../common/seed.js"></script>
 <script src="../common/serverlog.js"></script>
+<script src="../common/fx.js"></script>
 <script src="game.js"></script>
+
 </body>
 </html>

@@ -35,15 +35,12 @@
     </div>
 
     <div class="overlay hidden" id="endBox">
-      <h2>Раунд завершён</h2>
-      <div class="big" id="endLen">—</div>
-      <p>длина линии</p>
-      <div class="resline">
-        <span>До ошибки: <b id="endAlive">—</b></span>
-        <span>Меток собрано: <b id="endFood">—</b></span>
-        <span>Причина: <b id="endWhy">—</b></span>
-      </div>
-      <button id="btnAgain">Сыграть ещё</button>
+      <p class="endCap">очки за раунд</p>
+      <div class="big" id="endScore">0</div>
+      <p class="endMetric">длина линии <b id="endLen">—</b> · время до ошибки <b id="endAlive">—</b></p>
+      <p class="endMetric">меток <b id="endFood">—</b> · причина <b id="endWhy">—</b></p>
+      <p class="prize">Приз за занятое место — из фонда взносов</p>
+      <button id="btnAgain">Новый забег</button>
     </div>
   </div>
 
@@ -56,6 +53,8 @@
 
 <script src="../common/seed.js"></script>
 <script src="../common/serverlog.js"></script>
+<script src="../common/fx.js"></script>
 <script src="game.js"></script>
+
 </body>
 </html>

@@ -249,3 +249,26 @@ details.log pre {
 @media (max-width: 360px) {
   #hud { grid-template-columns: 1fr; }
 }
+
+/* --- Финальная панель: одно крупное число и одна кнопка -------------------- */
+.overlay .endCap {
+  margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+  color: #8fb6d6; font-weight: 700;
+}
+/* Финальное число лежит на тёмной канве — цвет белый, иначе сливается с фоном. */
+.overlay .big {
+  font-size: clamp(44px, 15vw, 92px); line-height: 1; font-weight: 800;
+  color: #ffffff; font-variant-numeric: tabular-nums;
+  text-shadow: 0 3px 0 rgba(8,24,42,.35);
+}
+.overlay .endMetric { margin: 6px 0 0; font-size: 13px; color: #c4d6e2; }
+.overlay .endMetric b { color: var(--ink); }
+.overlay {
+  max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  justify-content: flex-start; padding-top: 18px; padding-bottom: 18px;
+}
+.overlay .prize {
+  margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: #d6e6f2;
+  max-width: 26em;
+}
+.overlay button { width: 100%; max-width: 340px; }
