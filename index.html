@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Демо платформы соревнований на мастерство</title>
+<link rel="stylesheet" href="common/base.css">
+<style>
+  main.page { padding: 22px 16px 34px; gap: 16px; max-width: 760px; margin: 0 auto; width: 100%; }
+  .lead { font-size: 15px; line-height: 1.55; color: var(--grey); margin: 0; }
+  .lead b { color: var(--ink); }
+  a.card {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 18px;
+    background: #fff;
+    box-shadow: 0 1px 0 rgba(15,43,70,.04);
+  }
+  a.card:active { background: var(--light); }
+  a.card .row { display: flex; align-items: baseline; gap: 10px; }
+  a.card h2 { margin: 0; font-size: 19px; color: var(--navy); }
+  a.card .tag { font-size: 12px; color: var(--accent); margin-left: auto; }
+  a.card p { margin: 6px 0 0; font-size: 13.5px; color: var(--grey); line-height: 1.5; }
+  a.card .metric { margin-top: 8px; font-size: 12.5px; color: var(--navy); font-weight: 600; }
+  .note {
+    background: var(--light);
+    border-left: 3px solid var(--accent);
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--grey);
+    border-radius: 0 8px 8px 0;
+  }
+  .note b { color: var(--ink); }
+  footer.small { padding: 16px; color: #8fb6d6; font-size: 11.5px; text-align: center; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="num">DEMO</span>
+  <h1>Соревнования на мастерство</h1>
+  <span class="sub">прототип</span>
+</header>
+
+<main class="page">
+  <p class="lead">Две короткие web-игры, где результат зависит от навыка игрока, а не от
+     случая. Оба раунда построены от <b>серверного сида</b> и пишут <b>журнал действий</b>,
+     по которому сервер пересчитывает результат.</p>
+
+  <a class="card" href="reaction/">
+    <div class="row">
+      <h2>Реакция-аркада</h2>
+      <span class="tag">30 секунд</span>
+    </div>
+    <p>Нажмите ту сторону, где загорелась метка. Чем быстрее — тем меньше средняя
+       задержка отклика.</p>
+    <div class="metric">Метрика навыка: средняя задержка отклика, мс</div>
+  </a>
+
+  <a class="card" href="snake/">
+    <div class="row">
+      <h2>Snake-лайт</h2>
+      <span class="tag">2 минуты</span>
+    </div>
+    <p>Ведите линию, собирайте метки, не касайтесь стены и себя. Скорость растёт
+       с каждой меткой.</p>
+    <div class="metric">Метрика навыка: длина линии и время до ошибки</div>
+  </a>
+
+  <div class="note">
+    <b>Что показывает прототип.</b> Непрерывную метрику навыка (миллисекунды и длина,
+    а не «победил / проиграл»), одинаковые условия для всех игроков от одного сида
+    и журнал событий с таймстампами, из которого сервер выносит вердикт.<br>
+    <b>Чего в нём нет.</b> Сервера, платежей, матчмейкинга и реальных денег — это
+    демонстрация механики, а не рабочий продукт.
+  </div>
+</main>
+
+<footer class="small">Подробнее — INVESTOR_DEMO.md в репозитории</footer>
+</body>
+</html>

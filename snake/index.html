@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snake-лайт — демо платформы соревнований на мастерство</title>
+<link rel="stylesheet" href="../common/base.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <span class="num">02</span>
+  <h1>Snake-лайт</h1>
+  <span class="sub">раунд 2 минуты</span>
+</header>
+
+<main>
+  <div id="hud">
+    <span class="chip">Длина <b id="hudLen">3</b></span>
+    <span class="chip">До ошибки <b id="hudAlive">0,0 с</b></span>
+    <span class="chip" id="hudLeft">120 с</span>
+    <span class="chip" id="hudSeed">сид —</span>
+  </div>
+
+  <div id="fieldWrap">
+    <canvas id="cv"></canvas>
+
+    <div class="overlay" id="startBox">
+      <h2>Держите линию как можно дольше</h2>
+      <p>Ведите линию стрелками, свайпом или касанием. Собирайте метки — линия
+         растёт. Столкновение со стеной или с собой заканчивает раунд.</p>
+      <p class="hint">Раунд 2 минуты. Сид задаёт расположение меток: у всех игроков
+         они одинаковые.</p>
+      <button id="btnStart">Начать раунд</button>
+    </div>
+
+    <div class="overlay hidden" id="endBox">
+      <h2>Раунд завершён</h2>
+      <div class="big" id="endLen">—</div>
+      <p>длина линии</p>
+      <div class="resline">
+        <span>До ошибки: <b id="endAlive">—</b></span>
+        <span>Меток собрано: <b id="endFood">—</b></span>
+        <span>Причина: <b id="endWhy">—</b></span>
+      </div>
+      <button id="btnAgain">Сыграть ещё</button>
+    </div>
+  </div>
+
+  <details class="log" id="logBox">
+    <summary>Серверный протокол результата — журнал действий <span id="logCount">(0)</span></summary>
+    <div class="verdict" id="verdictLine">валидация ещё не запускалась</div>
+    <pre id="logText">— журнал пуст —</pre>
+  </details>
+</main>
+
+<script src="../common/seed.js"></script>
+<script src="../common/serverlog.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
