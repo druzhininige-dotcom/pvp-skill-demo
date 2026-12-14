@@ -8,6 +8,9 @@
  *
  * Почему это навык, а не случайность: результат зависит только от скорости реакции
  * конкретного человека. Случайность касается лишь места цели, но не исхода.
+ *
+ * Визуальный слой: неоновая палитра, частицы, попапы, screen shake, звук.
+ * Механика (сид, порядок целей, замер отклика, журнал, вердикт) — без изменений.
  */
 (function () {
   "use strict";
@@ -35,6 +38,8 @@
     endBest: document.getElementById("endBest"),
     endHits: document.getElementById("endHits"),
     endMiss: document.getElementById("endMiss"),
+    endRank: document.getElementById("endRank"),
+    endRankCap: document.getElementById("endRankCap"),
     logText: document.getElementById("logText"),
     logCount: document.getElementById("logCount"),
     verdict: document.getElementById("verdictLine"),
@@ -49,8 +54,9 @@
   var running = false;
   var state = null;          // текущая цель
   var hits = [], misses = 0, best = null;
-  // --- визуальный слой: попапы, комбо, крупный счёт, смена зоны на середине ---
+  // --- визуальный слой: частицы, попапы, комбо, крупный счёт, смена зоны ---
   var fx = null;
+  var ps = null;
   var score = 0;             // очки раунда: ТОЛЬКО очки, рублей на экране нет
   var zone2 = false;         // вторая визуальная зона включена после середины раунда
   var SCORE_PER_HIT = 100;   // база за подбор; множитель COMBO даёт сверху
@@ -67,10 +73,13 @@
     cv.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (fx) fx.resize(W, H);
-    draw();
+    if (ps) ps.resize(W, H);
+    draw(16);
   }
 
   fx = GameFX.create(ctx);
+  ps = Particles.create(ctx);
+  fx.подключитьЧастицы(ps);
 
   function fmtMs(v) {
     return v === null || v === undefined ? "—" : Math.round(v) + " мс";
@@ -88,64 +97,88 @@
     el.seed.textContent = "сид " + seed;
   }
 
-  function zonePalette(z2) {
-    // Вторая зона — не косметика: с середины раунда фон уходит в тёплый тон,
-    // и игрок видит, что раунд перешёл во вторую половину.
-    return z2
-      ? { bg: "#221026", panel: "#3a1b3f", line: "#6d3a72", mark: "#ffd75e", markText: "#221026" }
-      : { bg: "#0b2138", panel: "#0f2b46", line: "#1e4266", mark: "#7ee0a8", markText: "#0b2138" };
+  /* Неоновая зона-круг: заливка + свечение + пульсация. */
+  function drawZoneBase(cx, cy, радиус, пал, активна, время) {
+    var пульс = активна ? 1 + 0.06 * Math.sin(время / 95) : 1;
+    var r = радиус * пульс;
+
+    // Мягкое свечение вокруг зоны.
+    var glow = ctx.createRadialGradient(cx, cy, r * 0.35, cx, cy, r * 2.1);
+    var цвет = активна ? пал.accent : "rgba(255,255,255,0.10)";
+    glow.addColorStop(0, активна ? пал.accent : "rgba(255,255,255,0.06)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.save();
+    ctx.globalAlpha = активна ? 0.35 : 0.12;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Внутренний круг.
+    ctx.save();
+    ctx.shadowBlur = активна ? 34 : 8;
+    ctx.shadowColor = цвет;
+    ctx.fillStyle = активна ? пал.accent : "rgba(255,255,255,0.045)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = активна ? 3 : 1.5;
+    ctx.strokeStyle = активна ? "#ffffff" : "rgba(255,255,255,0.16)";
+    ctx.globalAlpha = активна ? 0.85 : 0.5;
+    ctx.stroke();
+    ctx.restore();
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-
-    var pal = zonePalette(zone2);
-
-    // Две зоны одинаковой площади — игрок выбирает не «куда удобнее», а успеть.
+  function draw(dt) {
+    var пал = fx.рисоватьФон(dt || 16);
+    var now = performance.now();
     var mid = W / 2;
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = pal.line;
-    ctx.lineWidth = 2;
+
+    // Разделитель зон — тонкая неоновая линия.
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.strokeStyle = пал.accent;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(mid, 0);
     ctx.lineTo(mid, H);
     ctx.stroke();
+    ctx.restore();
 
-    // После финиша канва не рисует ни очки, ни комбо: финальная панель показывает
-    // ровно одно крупное число, и второе поверх него — дефект, а не «богаче».
-    if (fx && running) {
-      fx.drawZoneFlash();
-      fx.drawCombo();
-      fx.drawScore(mid, H * 0.14, score);
-      fx.drawPops();
+    // Полоса времени — сверху, во всю ширину.
+    if (running) {
+      var доля = (endsAt - now) / DURATION_MS;
+      fx.drawTimer(доля);
     }
 
-    if (!running || !state || state.done) return;
+    var радиус = Math.min(W, H) * 0.155;
+    var y = H * 0.52;
+    var lx = mid / 2, rx = mid + mid / 2;
 
-    var x = state.side === "L" ? mid / 2 : mid + mid / 2;
-    var y = H * 0.5;
-    var r = Math.min(W, H) * 0.17;
+    // Пассивные зоны видны всегда: игрок заранее знает, куда смотреть.
+    drawZoneBase(lx, y, радиус, пал, state && !state.done && state.side === "L", now);
+    drawZoneBase(rx, y, радиус, пал, state && !state.done && state.side === "R", now);
 
-    // Метка загорается — момент показа запоминаем для замера отклика.
-    var glow = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.7);
-    glow.addColorStop(0, zone2 ? "rgba(255,215,94,0.55)" : "rgba(126,224,168,0.55)");
-    glow.addColorStop(1, zone2 ? "rgba(255,215,94,0)" : "rgba(126,224,168,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 1.7, 0, Math.PI * 2);
-    ctx.fill();
+    // Активная метка: буква Л/П по центру.
+    if (running && state && !state.done) {
+      var cx = state.side === "L" ? lx : rx;
+      Theme.неон(state.side === "L" ? "Л" : "П", ctx, cx, y, {
+        font: "900 " + Math.round(радиус * 0.85) + "px " + Theme.FONT,
+        color: "#0a0e27", glow: 0, core: false,
+      });
+    }
 
-    ctx.fillStyle = pal.mark;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+    // Частицы — поверх сцены, но под текстом счёта.
+    ps.draw();
 
-    ctx.fillStyle = pal.markText;
-    ctx.font = "700 " + Math.round(r * 0.9) + "px 'Segoe UI', system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(state.side === "L" ? "Л" : "П", x, y + 2);
+    if (fx && running) {
+      fx.drawPops();
+      fx.drawCombo();
+      fx.drawScore(mid, H * 0.13, 56);
+    }
+    fx.drawZoneFlash();
+    fx.drawFlash();
   }
 
   function showTarget() {
@@ -155,7 +188,12 @@
     targetShownAt = state.at;
     el.target.textContent = side === "L" ? "слева" : "справа";
     ServerLog.push("target", { side: side, n: hits.length + misses + 1 });
-    draw();
+
+    // Эффект появления: расходящееся кольцо + всплеск частиц.
+    var пал = Theme.палитра(fx.зона);
+    var mid = W / 2;
+    var cx = side === "L" ? mid / 2 : mid + mid / 2;
+    ps.взрыв(cx, H * 0.52, 12, пал.accent, { разлёт: 2.4, life: 420, grav: 0.04 });
   }
 
   function scheduleNext() {
@@ -178,6 +216,7 @@
       zone2 = true;
       fx.switchZone();
       ServerLog.push("zone_change", { at_fraction: 0.5 });
+      window.__reaction.zone2 = true;
     }
     fx.update(dt);
 
@@ -192,13 +231,14 @@
       ServerLog.push("miss", { reason: "timeout", side: state.side });
       el.rt.textContent = "промах";
       el.rt.className = "chip bad";
-      fx.miss();
+      var миссX = state.side === "L" ? W * 0.25 : W * 0.75;
+      fx.miss(миссX, H * 0.52);
       scheduleNext();
-      draw();
     }
 
     setHud();
     refreshLog();
+    draw(dt);
     raf = requestAnimationFrame(tick);
   }
 
@@ -209,6 +249,9 @@
     var x = clientX - rect.left;
     var side = x < rect.width / 2 ? "L" : "R";
     var rt = Math.round(now - targetShownAt);
+    var mid = W / 2;
+    var mx = state.side === "L" ? mid / 2 : mid + mid / 2;
+    var my = H * 0.52;
 
     if (side !== state.side) {
       state.done = true;
@@ -216,7 +259,7 @@
       misses++;
       window.__reaction.misses = misses;
       ServerLog.push("miss", { reason: "wrong_side", side: side, expected: state.side, rt: rt });
-      fx.miss();
+      fx.miss(x, clientY - rect.top);
       el.rt.textContent = "не та сторона";
       el.rt.className = "chip bad";
     } else {
@@ -226,17 +269,14 @@
       window.__reaction.hits = hits;
       if (best === null || rt < best) best = rt;
       ServerLog.push("hit", { rt: rt, side: side, n: hits.length });
-      // Очки: база за подбор, множитель комбо даёт сверху. Попап — в точке метки,
-      // чтобы награда читалась как следствие действия.
-      var mx = state.side === "L" ? W * 0.25 : W * 0.75;
-      var my = H * 0.5;
+      // Очки: база за подбор, множитель комбо даёт сверху. Частицы и попап —
+      // в точке метки, чтобы награда читалась как следствие действия.
       score += fx.collect(mx, my, SCORE_PER_HIT);
       window.__reaction.score = score;
       el.rt.textContent = rt + " мс";
       el.rt.className = "chip" + (rt <= 350 ? " ok" : "");
     }
     scheduleNext();
-    draw();
     setHud();
     refreshLog();
   }
@@ -259,7 +299,8 @@
     zone2 = false;
     lastFrame = 0;
     fx.reset();
-    window.__reaction = { state: null, hits: [], misses: 0, running: true };
+    ps.clear();
+    window.__reaction = { state: null, hits: [], misses: 0, running: true, score: 0 };
 
     ServerLog.reset();
     ServerLog.push("round_start", { seed: seed, game: "reaction", duration_ms: DURATION_MS });
@@ -281,12 +322,24 @@
     raf = requestAnimationFrame(tick);
   }
 
+  /* Count-up финального числа: 0 -> значение за 1.5 с. */
+  function countUp(элемент, значение, мс) {
+    var начало = performance.now();
+    var шаг = function () {
+      var k = Math.min(1, (performance.now() - начало) / (мс || 1500));
+      var v = Math.round(значение * Tween.easeOutCubic(k));
+      элемент.textContent = Theme.число(v);
+      if (k < 1) requestAnimationFrame(шаг);
+    };
+    элемент.textContent = "0";
+    requestAnimationFrame(шаг);
+  }
+
   function finish() {
     running = false;
     window.__reaction.running = false;
     cancelAnimationFrame(raf);
     state = null;
-    draw();
 
     var avg = hits.length ? Math.round(hits.reduce(function (a, b) { return a + b; }, 0) / hits.length) : null;
     var minRt = hits.length ? Math.min.apply(null, hits) : null;
@@ -316,18 +369,35 @@
       misses: misses,
     });
 
-    el.endScore.textContent = score === null ? "0" : String(score);
+    countUp(el.endScore, score);
     el.endAvg.textContent = avg === null ? "нет откликов" : avg + " мс";
     el.endAvg.className = avg !== null && avg <= 400 ? "green" : "red";
     el.endBest.textContent = fmtMs(best);
     el.endHits.textContent = hits.length;
     el.endMiss.textContent = misses;
-    el.endBox.classList.remove("hidden");
 
+    // Ранг по перцентили. Процентиль считает серверная сторона платформы;
+    // демо берёт его из отчёта, а при отсутствии — показывает D без выдумки.
+    var p = window.__percentile;
+    var rang = GameFX.ранг(p);
+    if (el.endRank) {
+      el.endRank.textContent = rang.буква;
+      el.endRank.style.color = rang.цвет;
+    }
+    if (el.endRankCap) {
+      el.endRankCap.textContent = p === undefined || p === null
+        ? "перцентиль появится после матчмейкинга"
+        : "лучше " + Math.round(p) + "% игроков · " + rang.подпись;
+    }
+
+    el.endBox.classList.remove("hidden");
     el.verdict.innerHTML = verdictLabel(verdict);
     refreshLog();
+    draw(16);
+    Sound.играть("finish");
 
     window.__lastResult = verdict;
+    window.__reaction.verdict = verdict.verdict;
   }
 
   function verdictLabel(v) {
@@ -351,6 +421,9 @@
   window.addEventListener("orientationchange", function () {
     setTimeout(resize, 220);
   });
+
+  // Кнопка mute — в правом верхнем углу поля, чтобы не мешать касаниям по цели.
+  Sound.кнопкаMute(wrap);
 
   resize();
   seed = Seed.resolve();

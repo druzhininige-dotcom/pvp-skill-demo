@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Реакция-аркада — демо платформы соревнований на мастерство</title>
+<!-- Шрифт грузится с Google Fonts: Orbitron для цифр и заголовков. Если сеть
+     недоступна, браузер берёт Russo One или системный — вёрстка не ломается. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Russo+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../common/base.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -36,6 +41,10 @@
     </div>
 
     <div class="overlay hidden" id="endBox">
+      <div class="rankWrap">
+        <div class="rank" id="endRank">D</div>
+        <p class="rankCap" id="endRankCap">перцентиль появится после матчмейкинга</p>
+      </div>
       <p class="endCap">очки за раунд</p>
       <div class="big" id="endScore">0</div>
       <p class="endMetric">средняя задержка отклика <b id="endAvg">—</b></p>
@@ -56,6 +65,10 @@
   </details>
 </main>
 
+<script src="../common/theme.js"></script>
+<script src="../common/tween.js"></script>
+<script src="../common/audio.js"></script>
+<script src="../common/particle-system.js"></script>
 <script src="../common/seed.js"></script>
 <script src="../common/serverlog.js"></script>
 <script src="../common/fx.js"></script>

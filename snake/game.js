@@ -5,9 +5,9 @@
  * по команде игрока. Сбор метки даёт +1 к длине и +скорость. Столкновение со стеной
  * или с собой заканчивает раунд. Раунд 2 минуты, расположение меток задаётся СИДОМ.
  *
- * Визуальный слой — тот же, что в «Реакция-аркаде» (common/fx.js):
- *   попап «+N» в точке метки, комбо отдельным объектом, крупный счёт над головой
- *   линии, смена визуальной зоны на 60-й секунде, на экране результата одно число.
+ * Визуальный слой: неоновый градиент от головы к хвосту, глаза, шлейф,
+ * частицы, попапы, screen shake при смерти, смена палитры на 60-й секунде.
+ * Механика (сид, шаг, скорость, журнал, вердикт) — без изменений.
  *
  * Почему это навык: результат зависит от планирования траектории и устойчивости
  * внимания. Случайность — только место следующей метки, и она одинакова у всех.
@@ -40,6 +40,8 @@
     endFood: document.getElementById("endFood"),
     endWhy: document.getElementById("endWhy"),
     endScore: document.getElementById("endScore"),
+    endRank: document.getElementById("endRank"),
+    endRankCap: document.getElementById("endRankCap"),
     logText: document.getElementById("logText"),
     logCount: document.getElementById("logCount"),
     verdict: document.getElementById("verdictLine"),
@@ -60,22 +62,17 @@
   var startedAt = 0, endsAt = 0, eaten = 0;
   var raf = 0, timeoutId = 0;
 
-  // --- визуальный слой: попапы, комбо, крупный счёт, смена зоны на 60-й секунде ---
+  // --- визуальный слой: частицы, попапы, комбо, крупный счёт, смена зоны ---
   var fx = null;
+  var ps = null;
   var score = 0;             // очки раунда: ТОЛЬКО очки, рублей на экране нет
   var zone2 = false;         // вторая визуальная зона включена после 60-й секунды
   var lastFrame = 0;
   var headPulse = 0;         // короткое увеличение головы после метки
+  var хвост = [];            // затухающие копии для «шлейфа» линии
+  var едаПульс = 1;
 
   window.__snake = window.__snake || {};
-
-  /* Палитры зон. Вторая зона — не косметика: с 60-й секунды фон уходит в тёплый
-     тон, и игрок видит, что раунд перешёл во вторую половину. */
-  function zonePalette(z2) {
-    return z2
-      ? { bg: "#221026", grid: "#3a1b3f", body: "#ffd75e", head: "#fff0b8", food: "#7ee0a8" }
-      : { bg: "#0b2138", grid: "#132f4c", body: "#4c8fc0", head: "#7ee0a8", food: "#e8b93b" };
-  }
 
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -91,7 +88,8 @@
     offX = Math.floor((W - cell * COLS) / 2);
     offY = Math.floor((H - cell * ROWS) / 2);
     if (fx) fx.resize(W, H);
-    draw();
+    if (ps) ps.resize(W, H);
+    draw(16);
   }
 
   function cellCenter(c) {
@@ -123,59 +121,150 @@
     return free[Math.floor(rnd() * free.length)];
   }
 
-  function draw() {
-    var pal = zonePalette(zone2);
+  /* Метка: пульсирующая неон-точка. Растёт, когда линия подходит близко. */
+  function drawFood(пал) {
+    if (!food) return;
+    var fc = cellCenter(food);
+    var голова = snake.length ? cellCenter(snake[0]) : null;
+    var дистанция = голова
+      ? Math.abs(голова.x - fc.x) + Math.abs(голова.y - fc.y)
+      : 999;
+    // Чем ближе линия — тем крупнее метка: игрок заранее видит цель.
+    var близость = Math.max(0, 1 - дистанция / (cell * 5));
+    var r = cell * (0.26 + 0.06 * близость) * едаПульс;
 
-    ctx.fillStyle = pal.bg;
-    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    var glow = ctx.createRadialGradient(fc.x, fc.y, r * 0.4, fc.x, fc.y, r * 3.2);
+    glow.addColorStop(0, пал.food);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.5 + 0.3 * близость;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(fc.x, fc.y, r * 3.2, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Сетка — чтобы траектория читалась и на маленьком экране телефона.
-    ctx.strokeStyle = pal.grid;
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = пал.food;
+    ctx.fillStyle = пал.food;
+    ctx.beginPath();
+    ctx.arc(fc.x, fc.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath();
+    ctx.arc(fc.x - r * 0.25, fc.y - r * 0.25, r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* Линия: градиент от головы (яркая) к хвосту (затухание), свечение, глаза. */
+  function drawSnake(пал) {
+    if (!snake.length) return;
+    var n = snake.length;
+
+    // Свечение всей линии — одним проходом, чтобы не гасить shadowBlur на каждой клетке.
+    ctx.save();
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = пал.bodyHead;
+    for (var g = n - 1; g >= 0; g--) {
+      var sg = snake[g];
+      var кk = n <= 1 ? 0 : g / (n - 1);
+      var цвет = Theme.смешать(пал.bodyHead, пал.bodyTail, кk);
+      var pad = Math.max(1.5, cell * 0.07);
+      var скруг = cell * 0.26;
+      ctx.fillStyle = цвет;
+      ctx.globalAlpha = 1 - кk * 0.45;
+      GameFX.roundRect(ctx,
+        offX + sg.x * cell + pad, offY + sg.y * cell + pad,
+        cell - pad * 2, cell - pad * 2, скруг);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Голова крупнее и ярче — её видно даже на маленьком экране.
+    var h = snake[0];
+    var hp = 1 + headPulse * 0.02;
+    var hx = offX + h.x * cell + cell / 2;
+    var hy = offY + h.y * cell + cell / 2;
+    ctx.save();
+    ctx.shadowBlur = 26;
+    ctx.shadowColor = пал.bodyHead;
+    ctx.fillStyle = пал.bodyHead;
+    ctx.beginPath();
+    ctx.arc(hx, hy, cell * 0.46 * hp, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Глаза: два белых круга со зрачками, смотрят по направлению движения.
+    var гл = cell * 0.11;
+    var см = cell * 0.16;
+    var перп = { x: -dir.y, y: dir.x };
+    for (var i = 0; i < 2; i++) {
+      var знак = i === 0 ? 1 : -1;
+      var ex = hx + перп.x * см * знак + dir.x * cell * 0.12;
+      var ey = hy + перп.y * см * знак + dir.y * cell * 0.12;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(ex, ey, гл, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#0a0e27";
+      ctx.beginPath();
+      ctx.arc(ex + dir.x * гл * 0.45, ey + dir.y * гл * 0.45, гл * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function draw(dt) {
+    var пал = fx.рисоватьФон(dt || 16);
+
+    // Сетка — тонкая, чтобы траектория читалась и на телефоне.
+    ctx.save();
+    ctx.strokeStyle = пал.grid;
     ctx.lineWidth = 1;
     for (var i = 0; i <= COLS; i++) {
-      var gx = offX + i * cell;
+      var gx = offX + i * cell + 0.5;
       ctx.beginPath();
       ctx.moveTo(gx, offY);
       ctx.lineTo(gx, offY + ROWS * cell);
       ctx.stroke();
     }
     for (var j = 0; j <= ROWS; j++) {
-      var gy = offY + j * cell;
+      var gy = offY + j * cell + 0.5;
       ctx.beginPath();
       ctx.moveTo(offX, gy);
       ctx.lineTo(offX + COLS * cell, gy);
       ctx.stroke();
     }
+    // Рамка поля — неоновая, отделяет сцену от фона.
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = пал.accent;
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = пал.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(offX, offY, COLS * cell, ROWS * cell);
+    ctx.restore();
 
-    if (food) {
-      var fc = cellCenter(food);
-      var pulse = 1 + 0.08 * Math.sin(performance.now() / 180);
-      ctx.fillStyle = pal.food;
-      ctx.beginPath();
-      ctx.arc(fc.x, fc.y, cell * 0.30 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+    if (running) {
+      var доля = (endsAt - performance.now()) / ROUND_MS;
+      fx.drawTimer(доля);
     }
 
-    for (var k = snake.length - 1; k >= 0; k--) {
-      var s = snake[k];
-      ctx.fillStyle = k === 0 ? pal.head : pal.body;
-      var pad = 2;
-      var grow = k === 0 ? headPulse : 0;
-      ctx.fillRect(offX + s.x * cell + pad - grow, offY + s.y * cell + pad - grow,
-        cell - pad * 2 + grow * 2, cell - pad * 2 + grow * 2);
-    }
+    drawFood(пал);
+    drawSnake(пал);
 
-    // Счёт над головой линии — главное число экрана. После финиша канва не рисует
-    // ни очки, ни комбо: финальная панель показывает ровно одно крупное число.
+    // Частицы — между линией и текстом: искры от поедания видны, но не закрывают счёт.
+    ps.draw();
+
     if (fx && running) {
-      fx.drawZoneFlash();
-      fx.drawCombo();
       fx.drawPops();
-      if (snake.length) {
-        var hc = cellCenter(snake[0]);
-        fx.drawScore(hc.x, Math.max(24, hc.y - cell * 1.6), score);
-      }
+      fx.drawCombo();
+      fx.drawScore(W / 2, Math.max(30, offY * 0.5 + 18), Math.min(54, cell * 2.4));
     }
+    fx.drawZoneFlash();
+    fx.drawFlash();
   }
 
   function setHud() {
@@ -200,13 +289,20 @@
     var head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
 
     if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS) {
-      return gameOver("wall");
+      return gameOver("wall", head);
     }
     for (var i = 1; i < snake.length; i++) {
-      if (snake[i].x === head.x && snake[i].y === head.y) return gameOver("self");
+      if (snake[i].x === head.x && snake[i].y === head.y) return gameOver("self", head);
     }
 
     snake.unshift(head);
+
+    // Шлейф: за хвостом тянутся гаснущие искры.
+    if (snake.length > 1) {
+      var хвостЦ = cellCenter(snake[snake.length - 1]);
+      var палШ = Theme.палитра(fx.зона);
+      if (Math.random() < 0.55) ps.шлейф(хвостЦ.x, хвостЦ.y, палШ.bodyTail, dir, cell * 0.4);
+    }
 
     if (food && head.x === food.x && head.y === food.y) {
       eaten++;
@@ -215,11 +311,17 @@
       headPulse = 3;
       // Попап «+N» — в точке метки: награда читается как следствие действия.
       var fp = cellCenter(food);
+      var до = fx.mult;
       score += fx.collect(fp.x, fp.y, SCORE_PER_FOOD);
       window.__snake.score = score;
       window.__snake.eaten = eaten;
+      // Взрыв частиц в точке поедания — «съел» должно быть видно.
+      ps.взрыв(fp.x, fp.y, 16, Theme.палитра(fx.зона).food, { разлёт: 3.2, life: 480 });
+      if (fx.mult > до) fx.тряхнуть(4, 160);
+      else Sound.играть("eat");
+      едаПульс = 1.5;
       food = placeFood();
-      if (!food) return finishRound("filled");   // поле заполнено целиком
+      if (!food) return finishRound("filled");
     } else {
       snake.pop();
     }
@@ -228,8 +330,7 @@
     window.__snake.food = food;
     window.__snake.dir = dir;
     window.__snake.queued = queued;
-    setHud();
-    draw();
+
     schedule();
   }
 
@@ -258,15 +359,25 @@
     }
     fx.update(dt);
     if (headPulse > 0) headPulse = Math.max(0, headPulse - dt / 90);
+    if (едаПульс > 1) едаПульс = Math.max(1, едаПульс - dt / 300);
+    else едаПульс = 1 + 0.08 * Math.sin(now / 170);
 
     setHud();
-    draw();
+    draw(dt);
     raf = requestAnimationFrame(loop);
   }
 
-  function gameOver(reason) {
+  function gameOver(reason, голова) {
     if (!running) return;
     alive = false;
+    // Смерть: крупный взрыв в точке удара, тряска, вспышка, звук.
+    if (голова) {
+      var hx = offX + Math.max(0, Math.min(COLS - 1, голова.x)) * cell + cell / 2;
+      var hy = offY + Math.max(0, Math.min(ROWS - 1, голова.y)) * cell + cell / 2;
+      fx.смерть(hx, hy);
+    } else {
+      fx.смерть(W / 2, H / 2);
+    }
     finishRound(reason);
   }
 
@@ -290,7 +401,10 @@
     zone2 = false;
     lastFrame = 0;
     headPulse = 0;
+    едаПульс = 1;
+    хвост.length = 0;
     fx.reset();
+    ps.clear();
 
     ServerLog.reset();
     ServerLog.push("round_start", { seed: seed, game: "snake", duration_ms: ROUND_MS });
@@ -322,13 +436,25 @@
     el.seed.textContent = "сид " + seed;
 
     setHud();
-    draw();
     refreshLog();
 
     clearTimeout(timeoutId);
     cancelAnimationFrame(raf);
     schedule();
     raf = requestAnimationFrame(loop);
+  }
+
+  /* Count-up финального числа: 0 -> значение за 1.5 с. */
+  function countUp(элемент, значение, мс) {
+    var начало = performance.now();
+    var шаг = function () {
+      var k = Math.min(1, (performance.now() - начало) / (мс || 1500));
+      var v = Math.round(значение * Tween.easeOutCubic(k));
+      элемент.textContent = Theme.число(v);
+      if (k < 1) requestAnimationFrame(шаг);
+    };
+    элемент.textContent = "0";
+    requestAnimationFrame(шаг);
   }
 
   function finishRound(reason) {
@@ -357,16 +483,29 @@
     });
 
     // Финальная панель: одно крупное число (очки), ниже — мелкие метрики навыка.
-    el.endScore.textContent = String(score);
+    countUp(el.endScore, score);
     el.endLen.textContent = snake.length;
     el.endAlive.textContent = seconds.toFixed(2) + " с";
     el.endFood.textContent = eaten;
     el.endWhy.textContent = reasons[reason] || reason;
-    el.endBox.classList.remove("hidden");
 
+    var p = window.__percentile;
+    var rang = GameFX.ранг(p);
+    if (el.endRank) {
+      el.endRank.textContent = rang.буква;
+      el.endRank.style.color = rang.цвет;
+    }
+    if (el.endRankCap) {
+      el.endRankCap.textContent = p === undefined || p === null
+        ? "перцентиль появится после матчмейкинга"
+        : "лучше " + Math.round(p) + "% игроков · " + rang.подпись;
+    }
+
+    el.endBox.classList.remove("hidden");
     el.verdict.innerHTML = verdictLabel(verdict);
     refreshLog();
-    draw();
+    draw(16);
+    Sound.играть("finish");
 
     window.__lastResult = verdict;
     window.__snake.verdict = verdict.verdict;
@@ -433,6 +572,9 @@
   window.addEventListener("orientationchange", function () { setTimeout(resize, 220); });
 
   fx = GameFX.create(ctx);
+  ps = Particles.create(ctx);
+  fx.подключитьЧастицы(ps);
+  Sound.кнопкаMute(wrap);
   resize();
   seed = Seed.resolve();
   el.seed.textContent = "сид " + seed;

@@ -1,5 +1,5 @@
-/* Стили только для «Реакция-аркада». */
-#fieldWrap { background: #0b2138; }
+/* Стили только для «Реакция-аркада». Фон поля рисует canvas (fx.рисоватьФон). */
+#fieldWrap { background: #0a0e27; }
 
 .resline {
   display: flex;
@@ -14,6 +14,6 @@
 
 .hint {
   font-size: 12px !important;
-  color: #8fb6d6 !important;
+  color: #7c8798 !important;
   max-width: 34ch !important;
 }
