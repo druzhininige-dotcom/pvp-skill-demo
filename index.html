@@ -35,7 +35,7 @@
     margin: 0 auto;
     width: 100%;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     align-items: start;
   }
   @media (max-width: 760px) { main.page { grid-template-columns: 1fr; } }
@@ -96,7 +96,7 @@
   <div class="inner">
     <p class="kicker">Демо платформы · прототип</p>
     <h1>Соревнования на мастерство</h1>
-    <p class="one">Две короткие игры, где исход решает <b>навык игрока</b>, а условия раунда
+    <p class="one">Три короткие игры, где исход решает <b>навык игрока</b>, а условия раунда
        задаёт <b>серверный сид</b> — одинаковый у всех участников.</p>
   </div>
 </div>
@@ -121,6 +121,17 @@
     <p>Ведите линию, собирайте метки, не касайтесь стены и себя. Скорость растёт
        с каждой меткой.</p>
     <div class="metric">Метрика навыка: длина линии и время до ошибки</div>
+    <span class="go">Играть →</span>
+  </a>
+
+  <a class="card" href="runner/">
+    <div class="row">
+      <h2>Забег</h2>
+      <span class="tag">3D-раннер</span>
+    </div>
+    <p>Три пути, поезда, монеты. Перестраивайтесь, прыгайте и подкатывайтесь —
+       множитель растёт за серию собранных монет.</p>
+    <div class="metric">Метрика навыка: дистанция и собранные монеты</div>
     <span class="go">Играть →</span>
   </a>
 
