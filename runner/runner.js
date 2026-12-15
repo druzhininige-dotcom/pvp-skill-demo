@@ -310,55 +310,125 @@
   function создатьБегуна() {
     бегун = new THREE.Group();
 
-    var кожа = new THREE.MeshLambertMaterial({ color: 0xf0c090 });
-    var куртка = new THREE.MeshLambertMaterial({ color: 0x2b6cf0 });
-    var штаны = new THREE.MeshLambertMaterial({ color: 0x1d2b53 });
-    var кепка = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    var кроссы = new THREE.MeshLambertMaterial({ color: 0xf24040 });
+    /* Мультяшный персонаж: голова крупнее пропорций (как в мультике, а не как
+       в анатомии), большие глаза, улыбка, яркие цвета. Всё через toon-материал:
+       резкие ступени света читаются как рисованная заливка. Именно эти шесть
+       приёмов отличают «мультяшного» героя от серой коробки. */
+    var кожа = toon(0xffd9a0);
+    var кожаТень = toon(0xf0b070);
+    var куртка = toon(0x3d8bfd);
+    var курткаТёмная = toon(0x2563c9);
+    var штаны = toon(0x1e2a5a);
+    var кепка = toon(0xffffff);
+    var кепкаКрасная = toon(0xe84545);
+    var кроссы = toon(0xff4141);
+    var подошва = toon(0xffffff);
+    var глаз = toon(0x1a1a2e);
+    var блик = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    var рот = toon(0x8a2a2a);
 
-    // Торс
-    var торс = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.9, 0.44), куртка);
-    торс.position.y = 1.22;
+    // Торс — чуть уже и короче, чем у взрослого, ребёнок в мультике
+    var торс = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.42, 4, 12), куртка);
+    торс.position.y = 1.18;
     торс.castShadow = true;
     бегун.add(торс);
 
-    // Голова + кепка
-    var голова = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 14), кожа);
-    голова.position.y = 1.92;
+    // Полоска на груди — как на спортивной майке, даёт «мультяшную» деталь
+    var полоска = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.02), кепка);
+    полоска.position.set(0, 1.08, 0.31);
+    бегун.add(полоска);
+
+    // --- Голова: крупная, круглая. Это главное отличие мультяшного героя.
+    var голова = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), кожа);
+    голова.position.y = 1.86;
     голова.castShadow = true;
     бегун.add(голова);
-    var шапка = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), кепка);
-    шапка.position.y = 1.95;
-    бегун.add(шапка);
-    var козырёк = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.26), кепка);
-    козырёк.position.set(0, 1.94, 0.24);
-    бегун.add(козырёк);
+    сКонтуром(голова, 1.05);
 
-    // Ноги — две группы, чтобы качать их в такт бега
+    // Уши — две маленькие сферы по бокам, без них голова выглядит шаром
+    for (var у = -1; у <= 1; у += 2) {
+      var ухо = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), кожаТень);
+      ухо.position.set(у * 0.32, 1.86, 0.02);
+      ухо.scale.z = 0.6;
+      бегун.add(ухо);
+    }
+
+    // --- Кепка: цветная, с козырьком вперёд. Козырёк видно со спины не было —
+    // разворачиваем к краю, чтобы читалось «кепка» с любого ракурса.
+    var шапка = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), кепка);
+    шапка.position.y = 1.93;
+    бегун.add(шапка);
+    сКонтуром(шапка, 1.04);
+    var козырёк = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.3), кепка);
+    козырёк.position.set(0, 1.94, 0.34);
+    козырёк.rotation.x = -0.15;
+    бегун.add(козырёк);
+    // Красная полоса на кепке — цветовой акцент
+    var полосаШапки = new THREE.Mesh(
+      new THREE.TorusGeometry(0.3, 0.03, 6, 20), кепкаКрасная);
+    полосаШапки.position.y = 1.98;
+    полосаШапки.rotation.x = Math.PI / 2;
+    бегун.add(полосаШапки);
+
+    // --- Глаза: два больших белых шара + тёмные зрачки.
+    // Глаза смотрят вперёд (по -z), то есть лицо от зрителя скрыто —
+    // но при прыжке и развороте видно. Это главный «мультяшный» маркер.
+    for (var г = -1; г <= 1; г += 2) {
+      var белок = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), кепка);
+      белок.position.set(г * 0.13, 1.9, -0.28);
+      белок.scale.z = 0.5;
+      бегун.add(белок);
+      var зрачок = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), глаз);
+      зрачок.position.set(г * 0.13, 1.9, -0.325);
+      зрачок.scale.z = 0.5;
+      бегун.add(зрачок);
+      var ик = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), блик);
+      ик.position.set(г * 0.13 + 0.02, 1.925, -0.345);
+      бегун.add(ик);
+    }
+
+    // --- Улыбка: дуга из тора, прижатая к лицу. Видна только анфас, но
+    // при повороте и в прыжке делает лицо живым.
+    var улыбка = new THREE.Mesh(
+      new THREE.TorusGeometry(0.1, 0.022, 6, 14, Math.PI), рот);
+    улыбка.position.set(0, 1.78, -0.28);
+    улыбка.rotation.x = Math.PI;
+    улыбка.rotation.z = Math.PI;
+    бегун.add(улыбка);
+
+    // --- Ноги — группы, чтобы качать в такт бега
     for (var с = -1; с <= 1; с += 2) {
       var нога = new THREE.Group();
-      var бедро = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.82, 0.28), штаны);
-      бедро.position.y = -0.41;
+      // Бедро — капсула: скруглённый блок читается мягче коробки
+      var бедро = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.62, 4, 10), штаны);
+      бедро.position.y = -0.4;
       бедро.castShadow = true;
       нога.add(бедро);
-      var кросс = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.42), кроссы);
-      кросс.position.set(0, -0.82, 0.06);
+      // Кроссовок: крупный, с белой подошвой — мультяшная обувь «на вырост»
+      var кросс = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.2, 4, 10), кроссы);
+      кросс.rotation.z = Math.PI / 2;
+      кросс.position.set(0, -0.84, 0.05);
       нога.add(кросс);
-      нога.position.set(с * 0.19, 0.78, 0);
+      var под = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.44), подошва);
+      под.position.set(0, -0.95, 0.06);
+      нога.add(под);
+      нога.position.set(с * 0.2, 0.78, 0);
       бегун.add(нога);
       ноги.push(нога);
 
-      // Руки: выносим от торса (иначе они внутри коробки и «персонаж без рук»)
+      // --- Руки: капсулы, вынесены от торса (иначе внутри и «без рук»)
       var рука = new THREE.Group();
-      var плечо = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.78, 0.22), куртка);
-      плечо.position.y = -0.39;
+      var плечо = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.58, 4, 10), куртка);
+      плечо.position.y = -0.35;
       плечо.castShadow = true;
       рука.add(плечо);
-      var кисть = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), кожа);
-      кисть.position.y = -0.8;
+      // Кисть крупнее обычной — мультяшная «перчатка»
+      var кисть = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), кожа);
+      кисть.position.y = -0.74;
       рука.add(кисть);
-      рука.position.set(с * 0.56, 1.62, 0);
-      рука.rotation.z = с * 0.12;      // чуть в стороны, как у бегущего
+      рука.position.set(с * 0.42, 1.52, 0);
+      рука.rotation.z = с * 0.15;
       бегун.add(рука);
       руки.push(рука);
     }
@@ -390,14 +460,19 @@
 
   // --- город по бокам: разноцветные коробки, создающие ощущение скорости
   function создатьГород() {
-    var цвета = [0xff6b6b, 0xffd93d, 0x6bcB77, 0x4d96ff, 0xb983ff, 0xff8fab];
+    // Стекло окон: светлое, слегка голубое — на тёмных и ярких стенах читается
+    var окнаСтекло = new THREE.MeshBasicMaterial({ color: 0xdff4ff });
+    // Палитра в мультяшном варианте: ярче и контрастнее. Пастельные тона
+    // давали «офисную» серость, насыщенные — узнаваемый cartoon.
+    var цвета = [0xff5a5a, 0xffd93d, 0x5cd65c, 0x4d96ff, 0xc77dff, 0xff8fab, 0x3dd6d0];
     for (var i = 0; i < 46; i++) {
       var сторона = i % 2 === 0 ? -1 : 1;
       var высота = 3 + Math.random() * 11;
       var ширина = 2.4 + Math.random() * 2.4;
+      var цв = цвета[i % цвета.length];
       var здание = new THREE.Mesh(
         new THREE.BoxGeometry(ширина, высота, ширина * 0.9),
-        new THREE.MeshLambertMaterial({ color: цвета[i % цвета.length] })
+        toon(цв)
       );
       здание.position.set(
         сторона * (7.6 + Math.random() * 7),
@@ -406,6 +481,48 @@
       );
       здание.castShadow = true;
       здание.receiveShadow = true;
+      сКонтуром(здание, 1.015);
+
+      /* Окна: без них здание — цветной параллелепипед-заглушка.
+         Рисуем окна на ДВУХ сторонах: лицом к дороге (бок) и лицом к зрителю
+         (-z). Только на одной из них не читается — камера облетает здание,
+         и половину домов видно сбоку, а половину спереди. */
+      var этажей = Math.max(1, Math.floor(высота / 2.2));
+      var ширинаДома = ширина, глубинаДома = ширина * 0.9;
+      for (var э = 0; э < этажей; э++) {
+        var y = 0.9 + э * 2.2;
+        if (y > высота - 0.6) break;
+        // Боковой фасад, обращённый к дороге (там, где камера видит чаще)
+        for (var к = 0; к < 2; к++) {
+          var бок = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.5), окнаСтекло);
+          бок.position.set(
+            -сторона * (ширинаДома / 2 + 0.005),
+            y - высота / 2,
+            глубинаДома * (к === 0 ? -0.25 : 0.25)
+          );
+          здание.add(бок);
+        }
+        // Фасад на зрителя (по -z)
+        for (var к2 = 0; к2 < 2; к2++) {
+          var пер = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.62, 0.06), окнаСтекло);
+          пер.position.set(
+            ширинаДома * (к2 === 0 ? -0.25 : 0.25),
+            y - высота / 2,
+            -глубинаДома / 2 - 0.005
+          );
+          здание.add(пер);
+        }
+      }
+      // Крыша-скат: тёмная шапка, ей тоже контур — дом перестаёт быть бруском
+      var крыша = new THREE.Mesh(
+        new THREE.ConeGeometry(ширина * 0.78, 1.1, 4),
+        toon(0x8a4a4a)
+      );
+      крыша.position.y = высота / 2 + 0.55;
+      крыша.rotation.y = Math.PI / 4;
+      здание.add(крыша);
+      сКонтуром(крыша, 1.03);
+
       scene.add(здание);
       пул.здания.push(здание);
     }
@@ -414,15 +531,23 @@
     for (var j = 0; j < 34; j++) {
       var ст = j % 2 === 0 ? -1 : 1;
       var ствол = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.17, 1.5, 6),
-        new THREE.MeshLambertMaterial({ color: 0x6b4b2a })
+        new THREE.CylinderGeometry(0.16, 0.22, 1.5, 8),
+        toon(0x8a5a2a)
       );
-      var крона = new THREE.Mesh(
-        new THREE.SphereGeometry(0.9 + Math.random() * 0.5, 8, 7),
-        new THREE.MeshLambertMaterial({ color: 0x3f8f3f })
-      );
+      // Крона — три пересекающихся шара: «облако» читается мультяшнее
+      // одного шара и не выглядит бильярдным шаром на палке.
+      var крона = new THREE.Group();
+      var цКрона = [0x3fbf3f, 0x4fd44f, 0x2f9f2f];
+      for (var ш = 0; ш < 3; ш++) {
+        var шар = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55 + Math.random() * 0.2, 10, 9),
+          toon(цКрона[ш % 3])
+        );
+        шар.position.set((ш - 1) * 0.42, 1.55 + (ш % 2) * 0.28, (ш % 2) * 0.2 - 0.1);
+        крона.add(шар);
+      }
       var г = new THREE.Group();
-      крона.position.y = 1.5;
+      крона.position.y = 0;      // позиция задана внутри листьев
       г.add(ствол); г.add(крона);
       г.position.set(ст * (5.4 + Math.random() * 1.6), 0.7, -(j * 17) - Math.random() * 10);
       scene.add(г);
@@ -430,17 +555,67 @@
     }
   }
 
+  // ------------------------------------------------------------ мультяшный стиль
+  /* Cartoon-приём: резкие ступени света вместо плавного перехода и тёмный
+     контур по силуэту. Вместе они дают «нарисованный» вид — глаз читает форму
+     как в мультфильме, а не как серую 3D-заготовку.
+
+     Градиент делается картинкой 3×1: три ступени яркости. THREE.NearestFilter
+     обязателен, иначе ступени размажутся обратно в плавный градиент. */
+  var градиентToon = null;
+  function toonГрадиент() {
+    if (градиентToon) return градиентToon;
+    var c = document.createElement("canvas");
+    c.width = 3; c.height = 1;
+    var к = c.getContext("2d");
+    к.fillStyle = "#ffffff"; к.fillRect(0, 0, 3, 1);
+    к.fillStyle = "#b8c4d4"; к.fillRect(1, 0, 1, 1);
+    к.fillStyle = "#8a97a8"; к.fillRect(2, 0, 1, 1);
+    градиентToon = new THREE.CanvasTexture(c);
+    градиентToon.minFilter = THREE.NearestFilter;
+    градиентToon.magFilter = THREE.NearestFilter;
+    return градиентToon;
+  }
+
+  /* Мультяшный материал: яркий цвет, две ступени света. Кэш по цвету, чтобы
+     на 46 зданий не плодить десятки одинаковых материалов. */
+  var кэшToon = {};
+  function toon(цвет) {
+    if (кэшToon[цвет]) return кэшToon[цвет];
+    var м = new THREE.MeshToonMaterial({ color: цвет, gradientMap: toonГрадиент() });
+    кэшToon[цвет] = м;
+    return м;
+  }
+
+  /* Тёмный контур: копия меша чуть больше исходного, вывернутая наизнанку.
+     Рисуется только задними гранями — спереди меш её перекрывает, и остаётся
+     тонкая обводка по силуэту. Это и есть «чёрный контур» из мультика.
+
+     На сложные группы (бегун, поезд) не вешается: там десятки частей, и копия
+     каждой утроит число треугольников. Контур только на крупных формах. */
+  function сКонтуром(меш, толщина) {
+    var т = толщина || 1.06;
+    var к = new THREE.Mesh(меш.geometry, new THREE.MeshBasicMaterial({
+      color: 0x1a1a2e, side: THREE.BackSide,
+    }));
+    к.scale.setScalar(т);
+    меш.add(к);
+    return меш;
+  }
+
   // ------------------------------------------------------------ модели объектов
   var матПоезд = [
-    new THREE.MeshLambertMaterial({ color: 0x2f6df0 }),
-    new THREE.MeshLambertMaterial({ color: 0xf05a28 }),
-    new THREE.MeshLambertMaterial({ color: 0xf0c419 }),
-    new THREE.MeshLambertMaterial({ color: 0x8e44ad }),
+    toon(0x2f6df0),
+    toon(0xf05a28),
+    toon(0xf0c419),
+    toon(0x8e44ad),
   ];
-  var матСтекло = new THREE.MeshStandardMaterial({ color: 0x9fd8ff, metalness: 0.5, roughness: 0.15 });
-  var матБарьер = new THREE.MeshLambertMaterial({ color: 0xff3b30 });
-  var матБелый = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  var матМонета = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.85, roughness: 0.28, emissive: 0x6b4e00 });
+  // Стекло остаётся стандартным (блик), но ярче и голубее — мультяшное окно
+  var матСтекло = new THREE.MeshStandardMaterial({ color: 0x8fe0ff, metalness: 0.3, roughness: 0.1, emissive: 0x0a3a5a });
+  var матБарьер = toon(0xff3b30);
+  var матБелый = toon(0xffffff);
+  // Монета — светящаяся, как в мультике: золото должно «пылать»
+  var матМонета = new THREE.MeshStandardMaterial({ color: 0xffe14d, metalness: 0.75, roughness: 0.2, emissive: 0xffa500, emissiveIntensity: 0.55 });
 
   /* Мягкая тень-пятно под объектом. Настоящие тени от directional light дороги,
      а пятно привязывает объект к земле — без него фигуры «висят в воздухе». */
