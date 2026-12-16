@@ -103,13 +103,14 @@
   // ------------------------------------------------------------ Three.js
   var scene, camera, renderer, часы;
   var бегун, ноги = [], руки = [], теньБегуна = null;
-  var пул = { поезда: [], барьеры: [], высокие: [], монеты: [], столбы: [], здания: [] };
+  var пул = { поезда: [], барьеры: [], высокие: [], монеты: [], столбы: [], здания: [], шпалы: [], мост: [], водаБлики: [] };
 
   function initThree() {
     scene = new THREE.Scene();
     // Небо градиентом: плоский цвет читается как «заглушка», градиент даёт глубину.
     создатьНебо();
-    scene.fog = new THREE.Fog(0x140b2e, 55, 160);
+    // Дневная дымка: далёкие дома растворяются в голубом, как в мультфильме.
+    scene.fog = new THREE.Fog(0xbfe6ff, 55, 175);
 
     camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 340);
     // Камера ниже и ближе: так препятствия попадают в кадр, а не прячутся
@@ -122,16 +123,15 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // ACES: яркие неоновые цвета не «выгорают» в белый, а получают
-    // киношную кривую — именно после него bloom читается как свет, а не как каша.
+    // Дневной мультфильм: яркие заливки без «выгорания» в белый.
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    /* Свет в неоновой сцене: ночной город. Солнце остаётся (тени нужны, чтобы
-       объекты не висели в воздухе), но оно холодное и слабое — основной цвет
-       дают hemisphere-подсветка сверху и «уличные» светильники вдоль трассы. */
-    var солнце = new THREE.DirectionalLight(0x9fb8ff, 0.85);
+    /* Свет: яркое летнее солнце сверху-сбоку — как в мультфильме, где тени
+       чёткие и короткие. Hemisphere даёт тёплый верх и зелёный низ (трава),
+       чтобы боковые грани не чернели. */
+    var солнце = new THREE.DirectionalLight(0xfff3d6, 2.1);
     солнце.position.set(12, 26, 10);
     солнце.castShadow = true;
     солнце.shadow.mapSize.set(1024, 1024);
@@ -140,9 +140,9 @@
     солнце.shadow.camera.top = 26;
     солнце.shadow.camera.bottom = -26;
     scene.add(солнце);
-    scene.add(new THREE.HemisphereLight(0x6a4bff, 0x0b1424, 1.1));
-    // Тёплая контровая подсветка сзади — силуэт бегуна отделяется от фона.
-    var контровой = new THREE.DirectionalLight(0xff3fa4, 0.55);
+    scene.add(new THREE.HemisphereLight(0xdff3ff, 0x4a9a3a, 1.15));
+    // Мягкая голубая засветка сзади — воздух и глубина сцены.
+    var контровой = new THREE.DirectionalLight(0x9fd4ff, 0.45);
     контровой.position.set(-8, 10, -22);
     scene.add(контровой);
 
@@ -175,11 +175,11 @@
     c.width = 2; c.height = 256;
     var к = c.getContext("2d");
     var г = к.createLinearGradient(0, 0, 0, 256);
-    г.addColorStop(0.0, "#07070f");   // зенит: почти чёрный с фиолетом
-    г.addColorStop(0.42, "#140b2e");  // глубокий индиго
-    г.addColorStop(0.68, "#3a1258");  // багровый горизонт
-    г.addColorStop(0.86, "#7a1f6a");  // закатная линия
-    г.addColorStop(1.0, "#1a0b2e");   // под горизонтом — снова тьма
+    г.addColorStop(0.0, "#2f9bff");   // зенит: яркое голубое небо
+    г.addColorStop(0.42, "#57b8ff");
+    г.addColorStop(0.68, "#9fdcff");
+    г.addColorStop(0.86, "#dff4ff");  // линия горизонта — почти белая
+    г.addColorStop(1.0, "#cfe9ff");   // под горизонтом — светлая дымка
     к.fillStyle = г;
     к.fillRect(0, 0, 2, 256);
     var текстура = new THREE.CanvasTexture(c);
@@ -189,7 +189,7 @@
       new THREE.MeshBasicMaterial({ map: текстура, side: THREE.BackSide, depthWrite: false, fog: false })
     );
     scene.add(небо);
-    scene.background = new THREE.Color(0x07070f);
+    scene.background = new THREE.Color(0x9fd8ff);
   }
 
   // --- земля: широкое полотно + шпалы + рельсы на каждом пути
@@ -203,14 +203,14 @@
     var c = document.createElement("canvas");
     c.width = c.height = 128;
     var к = c.getContext("2d");
-    к.fillStyle = "#1a1f26";           // ночной гравий: почти чёрный с синевой
+    к.fillStyle = "#8d8a86";           // дневной гравий: тёплый серый
     к.fillRect(0, 0, 128, 128);
-    // Камешки: холодные блики, чтобы поверхность «дышала» под неоном
+    // Камешки: светлые и тёмные вкрапления — оживляют щебёнку
     for (var i = 0; i < 700; i++) {
       var x = Math.random() * 128, y = Math.random() * 128;
       var r = 0.6 + Math.random() * 1.8;
-      var тон = Math.floor(40 + Math.random() * 70);
-      к.fillStyle = "rgba(" + (тон - 8) + "," + (тон + 6) + "," + (тон + 28) + "," + (0.30 + Math.random() * 0.45) + ")";
+      var тон = Math.floor(110 + Math.random() * 60);
+      к.fillStyle = "rgba(" + тон + "," + (тон - 4) + "," + (тон - 12) + "," + (0.35 + Math.random() * 0.35) + ")";
       к.beginPath();
       к.arc(x, y, r, 0, Math.PI * 2);
       к.fill();
@@ -226,13 +226,13 @@
     var c = document.createElement("canvas");
     c.width = 128; c.height = 32;
     var к = c.getContext("2d");
-    к.fillStyle = "#2a2118";           // ночное дерево: тёмный шоколад
+    к.fillStyle = "#9b6b3d";           // дневное дерево: тёплое, «нарисованное»
     к.fillRect(0, 0, 128, 32);
-    // Волокна дерева: горизонтальные линии разной темноты, с холодным бликом
+    // Волокна дерева: горизонтальные полосы разной теплоты
     for (var i = 0; i < 60; i++) {
       var y = Math.random() * 32;
-      var тон = Math.floor(30 + Math.random() * 40);
-      к.strokeStyle = "rgba(" + (тон + 10) + "," + тон + "," + (тон - 6) + ",0.5)";
+      var тон = Math.floor(120 + Math.random() * 60);
+      к.strokeStyle = "rgba(" + (тон + 40) + "," + тон + "," + Math.floor(тон * 0.55) + ",0.5)";
       к.lineWidth = 0.5 + Math.random() * 1.5;
       к.beginPath();
       к.moveTo(0, y);
@@ -241,7 +241,7 @@
     }
     // Трещины
     for (var j = 0; j < 8; j++) {
-      к.strokeStyle = "rgba(10,8,16,0.55)";
+      к.strokeStyle = "rgba(60,35,18,0.55)";
       к.lineWidth = 1;
       var x0 = Math.random() * 128;
       к.beginPath();
@@ -258,14 +258,14 @@
     var c = document.createElement("canvas");
     c.width = c.height = 128;
     var к = c.getContext("2d");
-    к.fillStyle = "#0e1a16";           // ночная трава: тёмно-изумрудная
+    к.fillStyle = "#5fb84a";           // дневная трава: сочная зелень
     к.fillRect(0, 0, 128, 128);
-    // Пятна травы: холодные синевато-зелёные, чтобы не спорить с неоном
+    // Пятна травы: светло-зелёные «мазки» — крона-мультяшность
     for (var i = 0; i < 260; i++) {
       var x = Math.random() * 128, y = Math.random() * 128;
       var r = 2 + Math.random() * 7;
-      var g = Math.floor(50 + Math.random() * 70);
-      к.fillStyle = "rgba(" + Math.floor(g * 0.35) + "," + g + "," + Math.floor(g * 0.75) + "," + (0.15 + Math.random() * 0.25) + ")";
+      var g = Math.floor(90 + Math.random() * 70);
+      к.fillStyle = "rgba(" + Math.floor(g * 0.45) + "," + g + "," + Math.floor(g * 0.35) + "," + (0.15 + Math.random() * 0.25) + ")";
       к.beginPath();
       к.arc(x, y, r, 0, Math.PI * 2);
       к.fill();
@@ -278,20 +278,36 @@
   }
 
   function создатьЗемлю() {
+    /* Земля разорвана на участке моста: с z = -70 до -450 идёт вода, и
+       сплошная зелёная плита её бы закрыла. Два куска травы — до моста
+       (0…-70) и после (-450…-870), между ними видна бирюзовая гладь. */
     var земМатериал = new THREE.MeshLambertMaterial({ map: текстураТравы() });
-    земля = new THREE.Mesh(new THREE.BoxGeometry(70, 0.4, 900), земМатериал);
-    земля.position.set(0, -0.22, -420);
-    земля.receiveShadow = true;
-    scene.add(земля);
+    var зем1 = new THREE.Mesh(new THREE.BoxGeometry(70, 0.4, 70), земМатериал);
+    зем1.position.set(0, -0.22, -35);
+    зем1.receiveShadow = true;
+    scene.add(зем1);
+    пул.земля = [зем1];
+    var зем2 = new THREE.Mesh(new THREE.BoxGeometry(70, 0.4, 420), земМатериал);
+    зем2.position.set(0, -0.22, -660);
+    зем2.receiveShadow = true;
+    scene.add(зем2);
+    земля = зем1;
+    // Земля едет вместе с путями, как шпалы: иначе мост «уезжает» мимо, а
+    // трава остаётся — и картинка рассыпается.
+    пул.земля = [зем1, зем2];
 
-    // Насыпь под путями: гравий с текстурой
-    var насыпь = new THREE.Mesh(
-      new THREE.BoxGeometry(ПУТЕЙ * ШИРИНА_ПУТИ + 2.4, 0.16, 900),
-      new THREE.MeshLambertMaterial({ map: текстураГравий() })
-    );
-    насыпь.position.set(0, 0.02, -420);
-    насыпь.receiveShadow = true;
-    scene.add(насыпь);
+    // Насыпь под путями: гравий с текстурой, тоже с разрывом под мост
+    var насыпьМат = new THREE.MeshLambertMaterial({ map: текстураГравий() });
+    var нас1 = new THREE.Mesh(new THREE.BoxGeometry(ПУТЕЙ * ШИРИНА_ПУТИ + 2.4, 0.16, 70), насыпьМат);
+    нас1.position.set(0, 0.02, -35);
+    нас1.receiveShadow = true;
+    scene.add(нас1);
+    пул.насыпь = [нас1];
+    var нас2 = new THREE.Mesh(new THREE.BoxGeometry(ПУТЕЙ * ШИРИНА_ПУТИ + 2.4, 0.16, 420), насыпьМат);
+    нас2.position.set(0, 0.02, -660);
+    нас2.receiveShadow = true;
+    scene.add(нас2);
+    пул.насыпь = [нас1, нас2];
 
     // Шпалы: один инстанс-меш на весь путь — дешево по вызовам отрисовки
     var шпалаГео = new THREE.BoxGeometry(ПУТЕЙ * ШИРИНА_ПУТИ + 1.6, 0.1, 0.34);
@@ -304,13 +320,11 @@
       пул.шпалы.push(ш);
     }
 
-    // Рельсы: светящаяся лайм-полоса на каждый путь — это главный «неон»
-    // дороги. Сталь днём давала серость; в ночной сцене именно рельсы ведут
-    // глаз вглубь и создают ощущение скорости.
+    // Рельсы: днём — обычная сталь с бликом. Без emissive: свечение на
+    // солнце выглядит как «игрушка в темноте», а не как рельс.
     var рельсГео = new THREE.BoxGeometry(0.12, 0.1, 900);
     var рельсМат = new THREE.MeshStandardMaterial({
-      color: НЕОН_ЛАЙМ, metalness: 0.5, roughness: 0.25,
-      emissive: НЕОН_ЛАЙМ, emissiveIntensity: 1.6,
+      color: 0xdfe6ec, metalness: 0.7, roughness: 0.25,
     });
     for (var п = 0; п < ПУТЕЙ; п++) {
       for (var с = -1; с <= 1; с += 2) {
@@ -321,12 +335,11 @@
       }
     }
 
-    /* Разделители путей: тонкие циановые полосы между колеями. Они не
-       участвуют в механике — только читают три дорожки и добавляют
-       «кибер»-сетку. Прозрачность 0.35, чтобы не спорить с рельсами. */
+    /* Разделители путей: светлые полосы между колеями (как бордюр на
+       платформе). Они не участвуют в механике — только читают три дорожки. */
     var раздГео = new THREE.BoxGeometry(0.05, 0.04, 900);
     var раздМат = new THREE.MeshBasicMaterial({
-      color: НЕОН_ЦИАН, transparent: true, opacity: 0.45,
+      color: 0xfff6c8, transparent: true, opacity: 0.75,
     });
     for (var d = -1; d <= 1; d += 2) {
       var разд = new THREE.Mesh(раздГео, раздМат);
@@ -334,6 +347,43 @@
       разд.position.set(смещениеПути(1) + d * (ШИРИНА_ПУТИ / 2), 0.19, -420);
       scene.add(разд);
     }
+    /* Мост над водой: бирюзевая гладь по бокам путей длинным участком
+       (в референсе вторая половина забега — поезд идёт по мосту над каналом).
+       Вода лежит чуть ниже насыпи, а бортик отделяет её от травы. Это
+       декорация: механика столкновений про мост ничего не знает. */
+    var вода = new THREE.Mesh(
+      new THREE.BoxGeometry(70, 0.3, 400),
+      new THREE.MeshLambertMaterial({ color: 0x2bb9d9 })
+    );
+    вода.position.set(0, -0.34, -260);
+    вода.receiveShadow = true;
+    scene.add(вода);
+    // Блики на воде: светлые полосы поперёк течения
+    var бликВоды = new THREE.MeshBasicMaterial({ color: 0x9df2ff, transparent: true, opacity: 0.55 });
+    for (var в = 0; в < 14; в++) {
+      var пб = new THREE.Mesh(new THREE.BoxGeometry(70, 0.02, 0.35), бликВоды);
+      пб.position.set(0, -0.19, -80 - в * 26);
+      scene.add(пб);
+    }
+    // Бортики моста: белые парапеты по краям насыпи
+    var парапетМат = new THREE.MeshStandardMaterial({ color: 0xf2f6fa, roughness: 0.6 });
+    for (var с2 = -1; с2 <= 1; с2 += 2) {
+      var парапет = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.75, 380), парапетМат);
+      парапет.position.set(с2 * (ПУТЕЙ * ШИРИНА_ПУТИ / 2 + 1.35), 0.45, -260);
+      парапет.castShadow = true;
+      scene.add(парапет);
+      пул.мост = пул.мост || [];
+      пул.мост.push(парапет);
+    }
+    // Вода и блики едут вместе с миром (как шпалы): иначе через 5 секунд
+    // бегун уезжает от статичной воды и её не видно в кадре.
+    пул.мост = пул.мост || [];
+    пул.мост.push(вода);
+    пул.водаБлики = [];
+    for (var бв = 0; бв < scene.children.length; бв++) {
+      if (scene.children[бв].material === бликВоды) пул.водаБлики.push(scene.children[бв]);
+    }
+
   }
 
   function смещениеПути(п) {
@@ -348,20 +398,18 @@
        в анатомии), большие глаза, улыбка, яркие цвета. Всё через toon-материал:
        резкие ступени света читаются как рисованная заливка. Именно эти шесть
        приёмов отличают «мультяшного» героя от серой коробки. */
-    /* Персонаж в неоновой ночи: тёмная одежда + светящиеся акценты. Яркие
-       пастельные цвета днём читались, ночью превращаются в «серые пятна» —
-       глаз выхватывает только источники света. Поэтому куртка тёмно-синяя
-       с неоновыми полосами, кроссовки светятся лаймом, кепка — циан.
-       Контуры (сКонтуром) остались: они дают силуэт на тёмном фоне. */
+    /* Персонаж в дневном мультфильме: белый бегущий робот/человек с яркими
+       жёлто-бирюзовыми деталями — как в референсе. Светлая одежда на
+       светлом фоне читается контуром (сКонтуром) и цветными акцентами. */
     var кожа = toon(0xffd9a0);
     var кожаТень = toon(0xf0b070);
-    var куртка = new THREE.MeshStandardMaterial({ color: 0x1b2f7a, roughness: 0.6, emissive: 0x0a1650, emissiveIntensity: 0.8 });
-    var курткаТёмная = new THREE.MeshStandardMaterial({ color: 0x131a44, roughness: 0.7 });
-    var штаны = new THREE.MeshStandardMaterial({ color: 0x0d1230, roughness: 0.8 });
-    var кепка = new THREE.MeshStandardMaterial({ color: 0x0a3a4a, roughness: 0.5, emissive: НЕОН_ЦИАН, emissiveIntensity: 0.9 });
-    var кепкаКрасная = new THREE.MeshStandardMaterial({ color: НЕОН_РОЗОВЫЙ, emissive: НЕОН_РОЗОВЫЙ, emissiveIntensity: 1.4 });
-    var кроссы = new THREE.MeshStandardMaterial({ color: НЕОН_ЛАЙМ, roughness: 0.4, emissive: НЕОН_ЛАЙМ, emissiveIntensity: 1.5 });
-    var подошва = new THREE.MeshStandardMaterial({ color: 0xf4f7ff, roughness: 0.4, emissive: 0x6f7fff, emissiveIntensity: 0.4 });
+    var куртка = toon(0xf7f9ff);
+    var курткаТёмная = toon(0xc9d6e8);
+    var штаны = toon(0x2f6fd6);
+    var кепка = toon(0x1fb6d8);
+    var кепкаКрасная = toon(0xff5a3c);
+    var кроссы = toon(0xffc733);
+    var подошва = toon(0xffffff);
     var глаз = toon(0x1a1a2e);
     var блик = new THREE.MeshBasicMaterial({ color: 0xffffff });
     var рот = toon(0x8a2a2a);
@@ -498,16 +546,47 @@
   function сегменты_push(с) { с.пустой = true; return с; }
 
   // --- город по бокам: разноцветные коробки, создающие ощущение скорости
+  var текстыВывесок = ["БАНК", "КОФЕ", "24", "ФОНД", "ЗАБЕГ", "МАРКЕТ", "ТУР", "КЛУБ"];
+
+  /* Вывеска: цветная плашка + белый текст. Текстура 256×64, рисуется один раз
+     на цвет — кэш в мапе, иначе десятки канвасов на старте. */
+  var кэшВывесок = {};
+  function сделатьВывеску(цвет, текст) {
+    var ключ = цвет + "|" + текст;
+    if (кэшВывесок[ключ]) {
+      return new THREE.Mesh(new THREE.BoxGeometry(ширинаВывески, 0.75, 0.1), кэшВывесок[ключ]);
+    }
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 64;
+    var к = c.getContext("2d");
+    к.fillStyle = "#" + цвет.toString(16).padStart(6, "0");
+    к.fillRect(0, 0, 256, 64);
+    // Белая рамка — плашка читается на пёстром фоне дома
+    к.strokeStyle = "rgba(255,255,255,0.9)";
+    к.lineWidth = 5;
+    к.strokeRect(3, 3, 250, 58);
+    к.fillStyle = "#ffffff";
+    к.font = "900 46px Arial";
+    к.textAlign = "center";
+    к.textBaseline = "middle";
+    к.fillText(текст, 128, 34);
+    var т = new THREE.CanvasTexture(c);
+    т.colorSpace = THREE.SRGBColorSpace;
+    var мат = new THREE.MeshBasicMaterial({ map: т });
+    кэшВывесок[ключ] = мат;
+    return new THREE.Mesh(new THREE.BoxGeometry(ширинаВывески, 0.75, 0.1), мат);
+  }
+  var ширинаВывески = 3.6;
+
   function создатьГород() {
-    /* Ночной город: стены — тёмные (синие/фиолетовые/серые), а «цвет» дают
-       светящиеся окна и неоновые бордюры. Днём дома красили в пастель, ночью
-       цветные коробки выглядят как игрушки на чёрном фоне — глаз ждёт
-       источников света, а не заливки. */
-    var окнаСтекло = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
-    var окнаТёплые = new THREE.MeshBasicMaterial({ color: 0xffd27a });
-    var окнаРозовые = new THREE.MeshBasicMaterial({ color: 0xff77c8 });
-    var цвета = [0x16204a, 0x241a3a, 0x102a33, 0x2a1830, 0x1b2440, 0x3a1030, 0x122a2a];
-    var вывески = [НЕОН_ЛАЙМ, НЕОН_ЦИАН, НЕОН_РОЗОВЫЙ, НЕОН_ФИОЛЕТ];
+    /* Дневной мультяшный город (по референсу): жёлтые, голубые, красные,
+       бирюзовые коробки-дома; окна — светлые прямоугольники; вывески —
+       яркие цветные полосы. Не «светящиеся», а просто насыщенные. */
+    var окнаСтекло = new THREE.MeshBasicMaterial({ color: 0x4a86c8 });
+    var окнаТёплые = new THREE.MeshBasicMaterial({ color: 0xffe39a });
+    var окнаРозовые = new THREE.MeshBasicMaterial({ color: 0xff8fd0 });
+    var цвета = [0xffd166, 0x4fa8f0, 0xf26b6b, 0x52c7b8, 0xb98cf0, 0xff9f43, 0x6dd47e];
+    var вывески = [0xff4d4d, 0xffd400, 0x2f9bff, 0x2ec27e, 0xff7ad9, 0xff8c1a];
     for (var i = 0; i < 46; i++) {
       var сторона = i % 2 === 0 ? -1 : 1;
       var высота = 3 + Math.random() * 11;
@@ -557,24 +636,24 @@
         }
       }
 
-      /* Неоновая вывеска на фасаде: короткая полоса у самого верха дома.
-         Один источник цвета на дом — этого достаточно, чтобы улица «горела». */
-      var цвВыв = вывески[i % вывески.length];
-      var вывеска = new THREE.Mesh(
-        new THREE.BoxGeometry(ширина * 0.5, 0.16, 0.08),
-        new THREE.MeshBasicMaterial({ color: цвВыв })
-      );
+      /* Яркая вывеска на фасаде: цветная плашка с белой надписью, как на
+         домах в референсе. Текст рисуем на canvas-текстуре — в 3D букв нет,
+         поэтому это единственный способ «прочитать» улицу. */
+      var вывеска = сделатьВывеску(вывески[i % вывески.length], текстыВывесок[i % текстыВывесок.length]);
+      /* Вывеска — на торце, который смотрит НА камеру (+z), а не на боковой
+         стене: бок под острым углом, буквы там не читаются. Торец всегда
+         перпендикулярен взгляду, поэтому текст виден на любом расстоянии. */
       вывеска.position.set(
-        ширинаДома * 0.15,
-        высота - 0.9,
-        -глубинаДома / 2 - 0.03
+        0,
+        Math.min(высота - 1.2, 2.4 + (i % 3) * 0.6),
+        глубинаДома / 2 + 0.06
       );
       здание.add(вывеска);
 
-      // Крыша-скат: тёмная шапка, ей тоже контур — дом перестаёт быть бруском
+      // Крыша-скат: красная или синяя шапка, как у мультяшных домиков
       var крыша = new THREE.Mesh(
         new THREE.ConeGeometry(ширина * 0.78, 1.1, 4),
-        new THREE.MeshStandardMaterial({ color: 0x1a1424, roughness: 0.8 })
+        new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xe05a4a : 0x3d7fd0, roughness: 0.7 })
       );
       крыша.position.y = высота / 2 + 0.55;
       крыша.rotation.y = Math.PI / 4;
@@ -585,18 +664,17 @@
       пул.здания.push(здание);
     }
 
-    // Неоновые фонарные столбы вдоль дороги: точка света над путями,
-    // которую три балласта не дают. Высокая тонкая стойка + шар-лампа.
+    // Фонарные столбы вдоль дороги: тёмный столб + жёлтая лампа-шар
     var лампаГео = new THREE.SphereGeometry(0.16, 8, 8);
     var стойкаГео = new THREE.CylinderGeometry(0.05, 0.07, 4.2, 6);
-    var стойкаМат = new THREE.MeshStandardMaterial({ color: 0x1a2030, roughness: 0.7 });
+    var стойкаМат = new THREE.MeshStandardMaterial({ color: 0x39404a, roughness: 0.7 });
     for (var ф = 0; ф < 20; ф++) {
       var сторона2 = ф % 2 === 0 ? -1 : 1;
       var столб = new THREE.Group();
       var стойка = new THREE.Mesh(стойкаГео, стойкаМат);
       стойка.position.y = 2.1;
       столб.add(стойка);
-      var цвЛ = ф % 3 === 0 ? НЕОН_РОЗОВЫЙ : (ф % 3 === 1 ? НЕОН_ЦИАН : НЕОН_ЛАЙМ);
+      var цвЛ = 0xffe066;
       var лампа = new THREE.Mesh(лампаГео, new THREE.MeshBasicMaterial({ color: цвЛ }));
       лампа.position.set(сторона2 * -0.45, 4.1, 0);   // лампа смотрит на трассу
       столб.add(лампа);
@@ -614,12 +692,12 @@
       var ст = j % 2 === 0 ? -1 : 1;
       var ствол = new THREE.Mesh(
         new THREE.CylinderGeometry(0.16, 0.22, 1.5, 8),
-        new THREE.MeshStandardMaterial({ color: 0x141a24, roughness: 0.85 })
+        new THREE.MeshStandardMaterial({ color: 0x8a5a2e, roughness: 0.85 })
       );
       // Крона — три пересекающихся шара: «облако» читается мультяшнее
       // одного шара и не выглядит бильярдным шаром на палке.
       var крона = new THREE.Group();
-      var цКрона = [0x114a3a, 0x146154, 0x0f3f3f];
+      var цКрона = [0x46b84a, 0x3aa63e, 0x7ed957];
       for (var ш = 0; ш < 3; ш++) {
         var шар = new THREE.Mesh(
           new THREE.SphereGeometry(0.55 + Math.random() * 0.2, 10, 9),
@@ -685,40 +763,38 @@
     return меш;
   }
 
-  // ------------------------------------------------------------ неоновая палитра
-  /* Тёмная сцена + светящиеся акценты. Цвета взяты из ТЗ: фон #121313,
-     лайм #B8FF0F, циан #00F0FF, розовый #FF2E9A. Ночью «яркое» работает
-     иначе, чем днём: средние тона гаснут, поэтому палитра объектов —
-     либо очень тёмная (стены), либо очень светящаяся (окна, рельсы, монеты). */
-  var НЕОН_ЛАЙМ = 0xb8ff0f;
+  // ------------------------------------------------------------ дневная палитра
+  /* Яркий мультяшный день (по референсу): синие/красные/жёлтые вагоны с
+     белой полосой и голубыми окнами, земляно-зелёная дымка. Без emissive:
+     днём «светится» только солнце, объекты — просто цветные заливки. */
+  var НЕОН_ЛАЙМ = 0xb8ff0f;      // оставлены как акценты HUD «+N ₽»
   var НЕОН_ЦИАН = 0x00f0ff;
   var НЕОН_РОЗОВЫЙ = 0xff2e9a;
   var НЕОН_ФИОЛЕТ = 0x8a3fff;
   var НЕОН_ЗОЛОТО = 0xffd21e;
 
+  // Вагоны: синий, красный, жёлтый, бирюзовый — с лёгким металлическим бликом
   var матПоезд = [
-    new THREE.MeshStandardMaterial({ color: 0x1b2a6b, metalness: 0.35, roughness: 0.45, emissive: 0x0a1450, emissiveIntensity: 0.9 }),
-    new THREE.MeshStandardMaterial({ color: 0x6b1430, metalness: 0.35, roughness: 0.45, emissive: 0x4a0a22, emissiveIntensity: 0.9 }),
-    new THREE.MeshStandardMaterial({ color: 0x5a4a08, metalness: 0.35, roughness: 0.45, emissive: 0x40330a, emissiveIntensity: 0.9 }),
-    new THREE.MeshStandardMaterial({ color: 0x3a1466, metalness: 0.35, roughness: 0.45, emissive: 0x2a0a4a, emissiveIntensity: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x2f7de0, metalness: 0.25, roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0xe63b3b, metalness: 0.25, roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0xf5c518, metalness: 0.25, roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0x15b8c8, metalness: 0.25, roughness: 0.45 }),
   ];
-  // Окна вагонов: светящиеся, чтобы из далека читалось «поезд»
+  // Окна вагонов: голубые (как в видео), чуть темнее корпуса
   var матСтекло = new THREE.MeshStandardMaterial({
-    color: 0x9ff4ff, metalness: 0.2, roughness: 0.15,
-    emissive: НЕОН_ЦИАН, emissiveIntensity: 1.4,
+    color: 0x9fdcff, metalness: 0.1, roughness: 0.2, emissive: 0x2a6fbf, emissiveIntensity: 0.15,
   });
-  // Барьер — красно-розовый, читается на тёмной дороге
+  // Барьер — красно-белый полосатый
   var матБарьер = new THREE.MeshStandardMaterial({
-    color: 0xff3b30, metalness: 0.1, roughness: 0.5,
-    emissive: 0xff1040, emissiveIntensity: 0.7,
+    color: 0xe6332e, metalness: 0.1, roughness: 0.5,
   });
   var матБелый = new THREE.MeshStandardMaterial({
-    color: 0xf4f7ff, metalness: 0.1, roughness: 0.4, emissive: 0x8fa8ff, emissiveIntensity: 0.6,
+    color: 0xfafcff, metalness: 0.05, roughness: 0.5,
   });
-  // Монета — золотой emissive: именно она bloom-ит сильнее всего
+  // Монета — золотая, блестящая (без «неонового» перегрева)
   var матМонета = new THREE.MeshStandardMaterial({
-    color: НЕОН_ЗОЛОТО, metalness: 0.85, roughness: 0.15,
-    emissive: 0xffb000, emissiveIntensity: 1.9,
+    color: НЕОН_ЗОЛОТО, metalness: 0.85, roughness: 0.2,
+    emissive: 0x8a5a00, emissiveIntensity: 0.25,
   });
 
   /* Мягкая тень-пятно под объектом. Настоящие тени от directional light дороги,
@@ -1182,6 +1258,24 @@
     пул.шпалы.forEach(function (ш) {
       ш.position.z += шаг;
       if (ш.position.z > 6) ш.position.z -= 150 * 2.4;
+    });
+    // Земля и насыпь едут вместе с путями (куски циклически возвращаются).
+    if (пул.земля) пул.земля.forEach(function (о) {
+      о.position.z += шаг;
+      if (о.position.z > 120) о.position.z -= 4440;
+    });
+    if (пул.насыпь) пул.насыпь.forEach(function (о) {
+      о.position.z += шаг;
+      if (о.position.z > 300) о.position.z -= 4440;
+    });
+    // Мост (вода, парапеты, блики) едет вместе с путями и зацикливается.
+    if (пул.мост) пул.мост.forEach(function (о) {
+      о.position.z += шаг;
+      if (о.position.z > 40) о.position.z -= 600;
+    });
+    if (пул.водаБлики) пул.водаБлики.forEach(function (о) {
+      о.position.z += шаг;
+      if (о.position.z > 40) о.position.z -= 380;
     });
     пул.здания.forEach(function (з) {
       з.position.z += шаг * 0.55;      // parallax: город дальше — едет медленнее
